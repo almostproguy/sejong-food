@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>도시락 차곡차곡</title>
+<style>
+body{margin:0;background:#f6efe2;color:#33261a;font:15px/1.4 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;text-align:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+main{max-width:420px;margin:auto;padding:10px 16px}
+h1{font-size:22px;margin:4px 0}
+p{margin:4px 0}
+canvas{display:block;margin:8px auto;background:#5a3d28;border:6px solid #8a5f3d;border-radius:14px;width:min(100%,calc((100vh - 210px) * 9 / 16));min-width:180px;height:auto}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+button{font:inherit;font-weight:700;padding:14px 0;border:0;border-radius:12px;background:#d9552c;color:#fff}
+#start{width:100%;margin-top:8px;background:#33261a}
+</style>
+<main>
+<h1>도시락 차곡차곡</h1>
+<p>점수 <b id="score">0</b> · 최고 <b id="best">0</b></p>
+<p id="msg" aria-live="polite">반찬을 가로 한 줄 채우면 비워집니다</p>
+<canvas id="c" width="270" height="480" aria-label="게임 판"></canvas>
+<div class="pad">
+<button id="left">◀ 왼쪽</button><button id="turn">↻ 돌리기</button><button id="right">오른쪽 ▶</button><button id="drop">▼ 내리기</button>
+</div>
+<button id="start">시작</button>
+</main>
+<script>
+const W=9,H=16,S=30;
+const SHAPES=[["11"],["111"],["10","11"],["11","11"],["111","010"],["010","111","010"],["101","111"]];
+const COLORS=["#f2b134","#6fae45","#e8684a","#f4e3b5","#c56cb0","#4fa3c7","#d98e4a"];
+const $=id=>document.getElementById(id);
+const ctx=$("c").getContext("2d");
+let grid,piece,score,timer,running=false,best=0;
+try{best=+localStorage.getItem("dosirak-best")||0}catch(e){}
+$("best").textContent=best;
+function empty(){return Array.from({length:H},()=>Array(W).fill(null))}
+function fits(m,x,y){return m.every((r,j)=>r.every((v,i)=>!v||(x+i>=0&&x+i<W&&y+j<H&&!grid[y+j][x+i])))}
+function spawn(){
+  const k=Math.random()*SHAPES.length|0;
+  const m=SHAPES[k].map(r=>[...r].map(Number));
+  piece={m,x:(W-m[0].length)>>1,y:0,c:COLORS[k]};
+  if(!fits(m,piece.x,0))over();
+}
+function cell(x,y,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x*S+S/2,y*S+S/2,S/2-2,0,7);ctx.fill();ctx.fillStyle="#fff6";ctx.fillRect(x*S+9,y*S+8,6,4)}
+function draw(){
+  ctx.clearRect(0,0,W*S,H*S);
+  grid.forEach((r,y)=>r.forEach((c,x)=>c&&cell(x,y,c)));
+  if(piece)piece.m.forEach((r,j)=>r.forEach((v,i)=>v&&cell(piece.x+i,piece.y+j,piece.c)));
+}
+function lock(){
+  piece.m.forEach((r,j)=>r.forEach((v,i)=>{if(v)grid[piece.y+j][piece.x+i]=piece.c}));
+  const keep=grid.filter(r=>r.some(c=>!c));
+  const n=H-keep.length;
+  grid=[...Array.from({length:n},()=>Array(W).fill(null)),...keep];
+  score+=1+n*n*10;
+  $("score").textContent=score;
+  spawn();
+}
+function step(){
+  if(!running)return false;
+  const moved=fits(piece.m,piece.x,piece.y+1);
+  if(moved)piece.y++;else lock();
+  draw();return moved;
+}
+function schedule(){clearTimeout(timer);if(running)timer=setTimeout(()=>{step();schedule()},Math.max(150,700-score*2))}
+function move(d){if(running&&fits(piece.m,piece.x+d,piece.y)){piece.x+=d;draw()}}
+function turn(){
+  if(!running)return;
+  const m=piece.m[0].map((_,i)=>piece.m.map(r=>r[i]).reverse());
+  for(const d of [0,-1,1,-2,2])if(fits(m,piece.x+d,piece.y)){piece.m=m;piece.x+=d;draw();return}
+}
+function drop(){if(!running)return;while(fits(piece.m,piece.x,piece.y+1))piece.y++;lock();draw();schedule()}
+function start(){grid=empty();score=0;running=true;$("score").textContent=0;$("msg").textContent="반찬을 가로 한 줄 채우면 비워집니다";$("start").textContent="다시 시작";spawn();draw();schedule()}
+function over(){
+  running=false;clearTimeout(timer);piece=null;
+  if(score>best){best=score;try{localStorage.setItem("dosirak-best",best)}catch(e){}}
+  $("best").textContent=best;$("msg").textContent="도시락이 가득 찼어요! 점수 "+score;
+}
+$("left").onclick=()=>move(-1);
+$("right").onclick=()=>move(1);
+$("turn").onclick=turn;
+$("drop").onclick=drop;
+$("start").onclick=start;
+addEventListener("keydown",e=>{
+  const f={ArrowLeft:()=>move(-1),ArrowRight:()=>move(1),ArrowUp:turn,ArrowDown:()=>{step()},Space:drop}[e.code];
+  if(f){e.preventDefault();f()}
+});
+grid=empty();draw();
+</script>
+</html>
